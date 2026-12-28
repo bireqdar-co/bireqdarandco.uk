@@ -705,7 +705,7 @@ function productInput(input, existing=null) {
     ...(existing||{}), id:existing?.id || id(), slug:existing?.slug || `${slugify(name)}-${crypto.randomBytes(2).toString('hex')}`,
     name, type, category, collectionId, vatRate, brand:type==='watch'?brand:'', bullionType:type==='bullion'?bullionType:'', gemstoneType:type==='jewellery'?gemstoneType:'', gender, short:clean(input.short,220), description:clean(input.description,5000),
     priceCents:inquiryOnly?null:rawPrice, stock:Math.max(0,Math.min(100000,Math.floor(Number(input.stock)||0))), currency,
-    image:clean(input.image,1000), model3d, spinFrames, published:!!input.published, isDemo:!!input.isDemo, inquiryOnly,
+    image:clean(input.image,1000), images:(Array.isArray(input.images)?[...new Set(input.images.map(value=>clean(value,1000)).filter(Boolean))].slice(0,12):[]), model3d, spinFrames, published:!!input.published, isDemo:!!input.isDemo, inquiryOnly,
     finishOptions,
     specifications:Array.isArray(input.specifications)?input.specifications.slice(0,20).filter(x=>x&&typeof x==='object'&&!Array.isArray(x)).map(x=>({label:clean(x.label,60),value:clean(x.value,160)})).filter(x=>x.label&&x.value):[]
   };
@@ -1168,7 +1168,7 @@ async function handleApi(req,res,url) {
     if (req.method==='POST'&&route==='/api/admin/products') { const b=await readJson(req);const p=productInput(b);db.products.unshift(p);await saveDb();return send(res,201,{product:p}); }
     const productRoute=route.match(/^\/api\/admin\/products\/([^/]+)$/);
     if (productRoute && req.method==='PUT') { const b=await readJson(req);const i=db.products.findIndex(p=>p.id===productRoute[1]);if(i<0)return send(res,404,{error:'Product not found.'});db.products[i]=productInput(b,db.products[i]);await saveDb();return send(res,200,{product:db.products[i]}); }
-    if (productRoute && req.method==='DELETE') { const i=db.products.findIndex(p=>p.id===productRoute[1]);if(i<0)return send(res,404,{error:'Product not found.'});const [p]=db.products.splice(i,1);if(p.image.startsWith('/uploads/'))fs.unlink(path.join(UPLOAD_DIR,path.basename(p.image))).catch(()=>{});await saveDb();return send(res,200,{ok:true}); }
+    if (productRoute && req.method==='DELETE') { const i=db.products.findIndex(p=>p.id===productRoute[1]);if(i<0)return send(res,404,{error:'Product not found.'});const [p]=db.products.splice(i,1);for(const image of new Set([p.image,...(Array.isArray(p.images)?p.images:[])].filter(value=>typeof value==='string'&&value.startsWith('/uploads/'))))fs.unlink(path.join(UPLOAD_DIR,path.basename(image))).catch(()=>{});await saveDb();return send(res,200,{ok:true}); }
     if (req.method==='POST'&&route==='/api/admin/collections') { const b=await readJson(req);const name=clean(b.name,100);if(name.length<2)return send(res,400,{error:'Enter a collection name.'});const c={id:id(),name,slug:`${slugify(name)}-${crypto.randomBytes(2).toString('hex')}`,description:clean(b.description,500),active:b.active!==false};db.collections.unshift(c);await saveDb();return send(res,201,{collection:c}); }
     const collectionRoute=route.match(/^\/api\/admin\/collections\/([^/]+)$/);
     if (collectionRoute&&req.method==='PUT') { const b=await readJson(req),c=db.collections.find(x=>x.id===collectionRoute[1]);if(!c)return send(res,404,{error:'Collection not found.'});const name=clean(b.name,100);if(name.length<2)return send(res,400,{error:'Enter a collection name.'});c.name=name;c.description=clean(b.description,500);c.active=b.active!==false;await saveDb();return send(res,200,{collection:c}); }
