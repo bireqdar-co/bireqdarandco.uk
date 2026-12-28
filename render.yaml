@@ -30,6 +30,9 @@ services:
       # Studio URL becomes https://<your-domain>/<ADMIN_PATH>; /admin.html is disabled.
       - key: ADMIN_PATH
         sync: false
+      # Optional separate entry address for catalogue team members.
+      - key: WORKER_ADMIN_PATH
+        sync: false
       # Encrypts staff authenticator secrets at rest. Do not change once set.
       - key: STAFF_MFA_KEY
         generateValue: true

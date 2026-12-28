@@ -30,6 +30,12 @@ const ADMIN_PATH = (() => {
   const raw = String(process.env.ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
   return /^[A-Za-z0-9_-]{16,128}$/.test(raw) ? raw : '';
 })();
+const WORKER_ADMIN_PATH = (() => {
+  const raw = String(process.env.WORKER_ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  if (raw && !/^[A-Za-z0-9_-]{16,128}$/.test(raw)) throw new Error('WORKER_ADMIN_PATH must be a private slug of 16–128 letters, digits, hyphens or underscores.');
+  return raw;
+})();
+if (ADMIN_PATH && WORKER_ADMIN_PATH && ADMIN_PATH === WORKER_ADMIN_PATH) throw new Error('ADMIN_PATH and WORKER_ADMIN_PATH must be different.');
 const STAFF_SESSION_MS = 1000 * 60 * 60 * 8;
 // How long an unpaid Stripe checkout holds the pieces in it. Stripe's minimum session
 // lifetime is 30 minutes; 45 minutes gives clients time without blocking unique pieces for long.
@@ -417,8 +423,8 @@ async function loadDb() {
   }
   if (!staffStudioLogged) {
     staffStudioLogged = true;
-    if (ADMIN_PATH) console.log('Staff studio is served from the private ADMIN_PATH address; /admin.html is disabled.');
-    else if (process.env.NODE_ENV==='production') console.error('ADMIN_PATH is not set: the staff studio is unavailable. Set ADMIN_PATH to a private slug of at least 16 letters/digits.');
+    if (ADMIN_PATH || WORKER_ADMIN_PATH) console.log('Staff studio is served from its configured private address; /admin.html is disabled.');
+    else if (process.env.NODE_ENV==='production') console.error('No private studio address is configured: set ADMIN_PATH or WORKER_ADMIN_PATH.');
     else console.log('Staff studio: http://localhost:'+PORT+'/admin.html (development only — set ADMIN_PATH to use a private address).');
     if (!staffAuth.hasEncryptionKey()) console.log('Tip: set STAFF_MFA_KEY to encrypt authenticator secrets at rest.');
   }
@@ -1227,9 +1233,10 @@ async function staticFile(req,res,url) {
   try { pathname=decodeURIComponent(url.pathname); }
   catch { return text(res,400,'Bad request.'); }
   if(pathname==='/')pathname='/index.html';
-  // The staff studio is served only from its private address (see ADMIN_PATH).
-  const studioRequest=ADMIN_PATH&&pathname.replace(/\/+$/,'')===`/${ADMIN_PATH}`;
-  if(pathname.toLowerCase()==='/admin.html'&&(ADMIN_PATH||process.env.NODE_ENV==='production'))return text(res,404,'Not found.');
+  // The same role-checked staff studio can have separate owner and worker entry addresses.
+  const privateStudioPaths=[ADMIN_PATH,WORKER_ADMIN_PATH].filter(Boolean);
+  const studioRequest=privateStudioPaths.includes(pathname.replace(/\/+$/,'' ).replace(/^\//,''));
+  if(pathname.toLowerCase()==='/admin.html'&&(privateStudioPaths.length||process.env.NODE_ENV==='production'))return text(res,404,'Not found.');
   if(studioRequest){
     res.setHeader('X-Robots-Tag','noindex, nofollow');res.setHeader('Cache-Control','no-store');
     pathname='/admin.html';
